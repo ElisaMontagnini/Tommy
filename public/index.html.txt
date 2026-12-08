@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chi vuol essere laureato?</title>
+<style>
+:root{color-scheme:dark;--bg:#070b2e;--card:#101a5c;--line:#4a5bd0;--tx:#f2f4ff;--mut:#9aa4e8;--gold:#ffc83d;--ok:#1fa55a;--ko:#d6403a;--sel:#e08a12}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% 0,#17238a,var(--bg) 70%) fixed;color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+.wrap{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:16px}
+h1{font-size:1.3rem;margin:0;color:var(--gold);text-align:center}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px 12px;font-size:.85rem;color:var(--mut)}
+.main{display:grid;grid-template-columns:1fr 170px;gap:16px}
+@media(max-width:700px){.main{grid-template-columns:1fr}.ladder{display:none}}
+.q{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:20px;text-align:center;font-size:1.25rem;font-weight:600;min-height:90px;display:flex;align-items:center;justify-content:center}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+@media(max-width:560px){.opts{grid-template-columns:1fr}}
+.o{all:unset;box-sizing:border-box;background:var(--card);border:2px solid var(--line);border-radius:99px;padding:14px 18px;display:flex;gap:10px;align-items:center;font-size:1.05rem;pointer-events:none;user-select:none;-webkit-user-select:none}
+.o b{color:var(--gold)}
+.o.can{cursor:pointer;pointer-events:auto}.o.can:hover{border-color:var(--gold)}
+.o.sel{background:var(--sel);border-color:#ffd58a;color:#fff}.o.sel b{color:#fff}
+.o.ok{background:var(--ok);border-color:#8df0b4;color:#fff}.o.ok b{color:#fff}
+.o.ko{background:var(--ko);border-color:#ff9a95;color:#fff}.o.ko b{color:#fff}
+.o.gone{opacity:.12}.o.dim{opacity:.5;border-style:dashed}.o.hid{visibility:hidden}
+.o .hint{margin-left:auto;font-size:.8rem;opacity:.8}
+.o .rv{all:unset;cursor:pointer;pointer-events:auto;margin-left:auto;background:var(--gold);color:#222;border-radius:99px;padding:2px 12px;font-size:.8rem;font-weight:700}
+@keyframes inL{from{opacity:0;transform:translateX(-70px) scale(.9)}60%{opacity:1;transform:translateX(10px)}to{opacity:1;transform:none}}
+@keyframes inR{from{opacity:0;transform:translateX(70px) scale(.9)}60%{opacity:1;transform:translateX(-10px)}to{opacity:1;transform:none}}
+.o.enter{animation:inL .65s cubic-bezier(.2,.8,.3,1) both}.o.enter.e1{animation-name:inR}
+@media(prefers-reduced-motion:reduce){.o.enter{animation:none}}
+.ladder{list-style:none;margin:0;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column-reverse;gap:3px;align-self:start}
+.ladder li{display:flex;justify-content:space-between;padding:5px 10px;border-radius:8px;font-size:.9rem;color:var(--mut)}
+.ladder li.safe{color:var(--tx)}.ladder li.cur{background:var(--gold);color:#222;font-weight:700}.ladder li.done{color:var(--ok)}
+.ctl,.life{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+button.b{all:unset;cursor:pointer;padding:10px 16px;border-radius:10px;background:var(--line);color:#fff;font-weight:600}
+button.b:disabled{opacity:.35;cursor:not-allowed}
+button.b.g{background:var(--ok)}button.b.r{background:var(--ko)}button.b.n{background:#2a3590;border:1px solid var(--line)}button.b.s{padding:4px 10px}
+.lf{all:unset;box-sizing:border-box;padding:8px 14px;border-radius:99px;border:2px solid var(--gold);color:var(--gold);font-weight:700;font-size:.9rem}
+button.lf{cursor:pointer}button.lf:disabled{cursor:not-allowed}.lf.used{border-color:var(--line);color:var(--mut);text-decoration:line-through;opacity:.5}
+.pnl{background:var(--card);border:1px solid var(--gold);border-radius:12px;padding:12px;margin-top:12px;display:grid;gap:8px;text-align:center}
+.bar{display:grid;grid-template-columns:34px 1fr 44px;gap:8px;align-items:center;text-align:left}
+.track{background:#0b1245;border-radius:6px;height:16px;overflow:hidden}.bar i{display:block;height:16px;background:var(--gold)}
+.status{text-align:center;color:var(--mut);min-height:1.4em;margin:14px 0 6px}.status.big{font-size:1.2rem;color:var(--gold);font-weight:700}
+.roles{display:grid;gap:12px;max-width:420px;margin:30px auto}
+.roles a{display:block;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:18px;color:var(--tx);text-decoration:none;font-size:1.1rem;font-weight:600}
+.roles a small{display:block;color:var(--mut);font-weight:400;margin-top:4px}.roles a:hover{border-color:var(--gold)}
+input[type=text],input[type=password],textarea{width:100%;background:#0b1245;border:1px solid var(--line);border-radius:8px;color:var(--tx);padding:10px;font:inherit}
+textarea{min-height:60vh;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+const TITLE="🎓 Chi vuol essere laureato?";
+const app=document.getElementById("app");
+const want=({"#conduttore":"host","#concorrente":"player","#pubblico":"aud"})[location.hash]||null;
+let tok=null;try{tok=sessionStorage.getItem("tok_"+want)}catch(e){}
+let V=null,off=0,err="",showP=true,confirmNew=false,edit=null,src=null;
+const anim=new Set();
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+async function api(p,b){
+  try{const r=await fetch("/api/"+p,{method:"POST",headers:{"content-type":"application/json","x-token":tok||""},body:JSON.stringify(b||{})});
+    const j=await r.json().catch(()=>({}));if(!r.ok&&!j.error)j.error="Errore "+r.status;return j}
+  catch(e){return{error:"Server non raggiungibile"}}
+}
+const H=(a,b)=>api("h/"+a,b).then(r=>{if(r.error){err=r.error;render()}return r});
+function setTok(t){tok=t;try{sessionStorage.setItem("tok_"+want,t)}catch(e){}err="";connect();render()}
+function connect(){
+  if(src)src.close();if(!tok)return;
+  src=new EventSource("/events?tok="+encodeURIComponent(tok));
+  src.onmessage=e=>{const d=JSON.parse(e.data);
+    if(d.bad){tok=null;try{sessionStorage.removeItem("tok_"+want)}catch(x){}src.close();V=null}
+    else{V=d;off=d.now-Date.now();err=""}
+    render()};
+  src.onerror=()=>{err="Connessione persa, riprovo…";render()};
+}
+function back(){const b=el("button","b n s","← Indietro");b.onclick=()=>{location.hash="";setTimeout(()=>location.reload(),0)};return b}
+const safeAmt=qi=>{for(let i=qi-1;i>=0;i--)if(V.safe[i])return V.prizes[i]||"0";return "niente"};
+ 
+function render(){
+  if(edit!==null&&V&&V.role==="host"){renderEdit();return}
+  app.textContent="";
+  if(!want){
+    app.append(el("h1",0,TITLE));
+    const r=el("div","roles");
+    [["#conduttore","🎬 Conduttore","Gestisce domande, verdetto e aiuti (serve la password)"],
+     ["#concorrente","🙋 Concorrente","Può solo toccare le opzioni di risposta"],
+     ["#pubblico","👀 Pubblico","Segue la partita e vota con l’aiuto dal pubblico"]].forEach(([h,t,s])=>{
+      const a=el("a",0,t);a.href=h;a.append(el("small",0,s));a.onclick=()=>setTimeout(()=>location.reload(),0);r.append(a)});
+    app.append(r);return;
+  }
+  if(!V||!V.role){gate();return}
+  game();
+}
+function gate(){
+  const tp=el("div","top");tp.append(back());app.append(tp,el("h1",0,TITLE));
+  const b=el("div","roles");
+  if(!tok){
+    const i=el("input");i.type=want==="host"?"password":"text";i.maxLength=60;
+    i.placeholder=want==="host"?"Password del conduttore":"Il tuo nome";
+    b.append(el("div","status big",want==="host"?"Accesso conduttore":"Come ti chiami?"),i);
+    const go=async()=>{const v=i.value.trim();if(!v)return;
+      const r=await api(want==="host"?"login":"join",want==="host"?{pass:v}:{name:v});
+      if(r.tok)setTok(r.tok);else{err=r.error||"Errore";render()}};
+    const bt=el("button","b g",want==="host"?"Entra":"Chiedi di entrare");bt.onclick=go;
+    i.onkeydown=e=>{if(e.key==="Enter")go()};b.append(bt);
+  }else if(V&&V.status==="no"){
+    b.append(el("div","pnl","⛔ Il conduttore non ha approvato il tuo ingresso."));
+    const c=el("button","b n","✎ Cambia nome");c.onclick=()=>{tok=null;try{sessionStorage.removeItem("tok_"+want)}catch(e){}if(src)src.close();V=null;render()};b.append(c);
+  }else if(V)b.append(el("div","pnl","⏳ Richiesta inviata"+(V.name?" come “"+V.name+"”":"")+". Attendi che il conduttore ti faccia entrare…"));
+  else b.append(el("div","pnl","Caricamento…"));
+  if(err)b.append(el("div","status",err));
+  app.append(b);
+}
+ 
+function game(){
+  const s=V.s,q=V.cq,qi=s.qi,N=V.N,role=V.role,host=role==="host",done=s.v!==null,L=q.l;
+  const tp=el("div","top");
+  tp.append(back(),el("div","badge",{host:"Conduttore",player:"Concorrente",aud:"Pubblico"}[role]),
+    el("div","badge",`Domanda ${qi+1}/${N}${q.p?" · "+q.p:""}`),el("div","badge","🟢 in linea"));
+  app.append(tp);
+  const main=el("div","main"),left=el("div");
+  left.append(el("div","q",q.q));
+  const og=el("div","opts");
+  q.o.forEach((t,i)=>{
+    const gone=s.hide.includes(i),shown=!V.rev||done||s.shown.includes(i);
+    if(!shown&&!host){og.append(el("div","o hid","."));return}
+    let c="o"+(gone?" gone":"");
+    if(!shown)c+=" dim";
+    else if(V.rev&&!done){const k=s.gen+":"+qi+":"+i;if(!anim.has(k)){anim.add(k);c+=" enter e"+(i%2)}}
+    if(done){if(i===q.a)c+=" ok";else if(i===s.sel)c+=" ko"}else if(i===s.sel)c+=" sel";
+    const cc=role==="player"&&!done&&!gone&&shown;
+    if(cc)c+=" can";
+    const b=el(cc?"button":"div",c);
+    b.append(el("b",0,gone?"":(L[i]||"")+":"),el("span",0,gone?"":t));
+    if(host&&!done&&i===q.a)b.append(el("span","hint","✓ corretta"));
+    if(host&&!shown){const rv=el("button","rv","▶ Mostra");rv.onclick=()=>H("reveal",{i});b.append(rv)}
+    if(cc)b.onclick=()=>api("pick",{o:i}).then(r=>{if(r.error){err=r.error;render()}});
+    og.append(b);
+  });
+  left.append(og);
+  if(V.life.f||V.life.a||V.life.p){
+    const lb=el("div","life");
+    [["f","50:50"],["a","👥 Aiuto dal pubblico"],["p","📞 Telefonata a casa"]].forEach(([k,t])=>{
+      if(!V.life[k])return;const used=s.used[k],b=el(host?"button":"div","lf"+(used?" used":""),t);
+      if(host){b.disabled=used||done;b.onclick=()=>H("life",{k})}lb.append(b)});
+    left.append(lb);
+  }
+  if(s.poll==="open"){
+    const p=el("div","pnl");
+    if(role==="aud"){
+      p.append(el("div",0,"👥 Aiuta il concorrente: vota la risposta che ritieni corretta"));
+      const r=el("div","ctl");
+      q.o.forEach((t,i)=>{if(s.hide.includes(i))return;const v=V.my&&V.my.r===s.pr&&V.my.o===i;
+        const b=el("button","b "+(v?"g":"n"),(L[i]||"")+(v?" ✓":""));b.onclick=()=>api("vote",{o:i});r.append(b)});
+      p.append(r);
+    }else if(host){
+      p.append(el("div",0,`👥 Votazione aperta — voti ricevuti: ${V.nv}`));
+      const r=el("div","ctl"),b1=el("button","b g","Chiudi e mostra"),b2=el("button","b n","🎲 Simula pubblico");
+      b1.onclick=()=>H("closepoll");b2.onclick=()=>H("simpoll");r.append(b1,b2);p.append(r);
+    }else p.append(el("div",0,"👥 Il pubblico sta votando…"));
+    left.append(p);
+  }else if(s.poll==="closed"){
+    const p=el("div","pnl");p.append(el("div",0,"👥 Risultato dal pubblico"));
+    if(s.res)q.o.forEach((t,i)=>{if(s.hide.includes(i))return;
+      const r=el("div","bar"),bar=el("i"),w=el("div","track");bar.style.width=(s.res[i]||0)+"%";w.append(bar);
+      r.append(el("b",0,L[i]||""),w,el("span",0,(s.res[i]||0)+"%"));p.append(r)});
+    else{p.append(el("div","status","Nessun voto ricevuto."));
+      if(host){const b=el("button","b n","🎲 Simula pubblico");b.onclick=()=>H("simpoll");p.append(b)}}
+    left.append(p);
+  }
+  if(s.ph){
+    const p=el("div","pnl");p.append(el("div",0,"📞 Telefonata a casa — tempo rimasto: "));
+    const cd=el("b",0,"");cd.id="cd";p.firstChild.append(cd);
+    if(host){const b=el("button","b n","Chiudi chiamata");b.onclick=()=>H("endphone");p.append(b)}
+    left.append(p);tick();
+  }
+  const st=el("div","status","");
+  if(done&&s.v==="ok"){st.textContent=qi===N-1?`🏆 Hai vinto ${q.p||"la partita"}!`:`✅ Risposta esatta!${q.p?" Hai "+q.p:""}`;st.className="status big"}
+  else if(done){st.textContent=`❌ Risposta sbagliata. Porti a casa: ${safeAmt(qi)}`;st.className="status big"}
+  else if(s.sel!==null)st.textContent=`Risposta data: ${L[s.sel]}. Attesa del verdetto…`;
+  else st.textContent=role==="player"?"Tocca una risposta":"In attesa della risposta del concorrente…";
+  left.append(st);
+  if(host){
+    const ctl=el("div","ctl"),bt=(t,c,f,d)=>{const b=el("button","b "+c,t);b.disabled=!!d;b.onclick=f;ctl.append(b)};
+    if(V.rev&&!done){
+      const nx=[0,1,2,3].find(j=>!s.shown.includes(j)&&!s.hide.includes(j)),k=s.shown.length;
+      bt(nx===undefined?"✓ Opzioni mostrate":`▶ Mostra opzione ${k+1}/4`,"n",()=>H("reveal"),nx===undefined);
+    }
+    bt("✅ Giusta","g",()=>H("verdict",{v:"ok"}),done||s.sel===null);
+    bt("❌ Sbagliata","r",()=>H("verdict",{v:"ko"}),done||s.sel===null);
+    bt("↺ Cambia risposta","n",()=>H("clearsel"),s.sel===null&&!done);
+    bt("◀ Precedente","n",()=>H("go",{n:qi-1}),qi===0);
+    bt("Prossima ▶","n",()=>H("go",{n:qi+1}),qi===N-1);
+    bt("Ricomincia","n",()=>H("restart"),false);
+    bt("🆕 Nuova partita","n",()=>{confirmNew=true;render()},false);
+    const pend=V.ppl.filter(p=>p.st==="pending").length;
+    bt(`👤 Partecipanti${pend?" ("+pend+" in attesa)":""}`,"n",()=>{showP=!showP;render()},false);
+    bt("⚙️ Impostazioni","n",()=>{edit=JSON.stringify(V.cfg,null,1);render()},false);
+    left.append(ctl);
+    if(showP)left.append(parts());
+    if(confirmNew){
+      const p=el("div","pnl");p.append(el("div",0,"Iniziare una nuova partita? Tutti i partecipanti dovranno essere riapprovati."));
+      const r=el("div","ctl"),y=el("button","b r","Sì, nuova partita"),n=el("button","b n","Annulla");
+      y.onclick=()=>{confirmNew=false;H("newgame")};n.onclick=()=>{confirmNew=false;render()};r.append(y,n);p.append(r);left.append(p);
+    }
+  }
+  if(err)left.append(el("div","status",err));
+  main.append(left);
+  const lad=el("ol","ladder");
+  V.prizes.forEach((p,i)=>{const li=el("li",(V.safe[i]||i===N-1?"safe ":"")+(i===qi?"cur ":"")+(i<qi||(i===qi&&s.v==="ok")?"done":""));
+    li.append(el("span",0,i+1),el("span",0,p||"—"));lad.append(li)});
+  main.append(lad);app.append(main);
+}
+function parts(){
+  const p=el("div","pnl");p.style.textAlign="left";p.append(el("b",0,"👤 Partecipanti"));
+  if(!V.ppl.length)p.append(el("div","status","Nessuna richiesta di ingresso."));
+  V.ppl.slice().sort((a,b)=>a.t-b.t).forEach(r=>{
+    const st={pending:"⏳ in attesa",player:"🙋 Concorrente",aud:"👀 Pubblico",no:"⛔ Rifiutato"}[r.st];
+    const row=el("div","row"),nm=el("span",0,r.name+" — "+st);nm.style.flex="1";row.append(nm);
+    [["aud","Pubblico","g"],["player","Concorrente","n"],["no","Rifiuta","r"]].forEach(([k,t,c])=>{
+      const b=el("button","b s "+c,t);b.disabled=r.st===k;b.onclick=()=>H("role",{id:r.id,r:k});row.append(b)});
+    p.append(row);
+  });
+  return p;
+}
+function renderEdit(){
+  app.textContent="";
+  app.append(el("h1",0,"⚙️ Impostazioni partita"));
+  const info=el("div","pnl");info.style.textAlign="left";
+  info.innerHTML="";
+  info.append(el("div",0,"Modifica il JSON: ogni domanda ha testo (q), 4 opzioni (o), indice della risposta corretta 0-3 (a), premio (p), traguardo sicuro (s) ed etichette delle 4 opzioni (l). Con “life” attivi o spegni gli aiuti, “sec” è la durata della telefonata, “rev” attiva l’entrata animata delle opzioni."));
+  const ta=el("textarea");ta.value=edit;ta.oninput=()=>{edit=ta.value};
+  const msg=el("div","status"),ctl=el("div","ctl"),sv=el("button","b g","💾 Salva e ricomincia"),cn=el("button","b n","Annulla");
+  cn.onclick=()=>{edit=null;render()};
+  sv.onclick=async()=>{let c;try{c=JSON.parse(edit)}catch(e){msg.textContent="JSON non valido: "+e.message;return}
+    const r=await api("h/config",{cfg:c});if(r.error){msg.textContent=r.error;return}edit=null;render()};
+  ctl.append(sv,cn);app.append(info,ta,msg,ctl);
+}
+function tick(){
+  const c=document.getElementById("cd");if(!c||!V||!V.s||!V.s.ph)return;
+  const r=Math.max(0,Math.ceil(V.s.ph.dur-(Date.now()+off-V.s.ph.t0)/1000));
+  c.textContent=r>0?r+" s":"tempo scaduto!";
+}
+setInterval(tick,400);
+render();connect();
+</script>
+</body>
+</html>
