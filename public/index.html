@@ -46,9 +46,18 @@ button.lf{cursor:pointer}button.lf:disabled{cursor:not-allowed}.lf.used{border-c
 .roles{display:grid;gap:12px;max-width:420px;margin:30px auto}
 .roles a{display:block;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:18px;color:var(--tx);text-decoration:none;font-size:1.1rem;font-weight:600}
 .roles a small{display:block;color:var(--mut);font-weight:400;margin-top:4px}.roles a:hover{border-color:var(--gold)}
-input[type=text],input[type=password],textarea{width:100%;background:#0b1245;border:1px solid var(--line);border-radius:8px;color:var(--tx);padding:10px;font:inherit}
-textarea{min-height:60vh;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
+input[type=text],input[type=password],input[type=number],select,textarea{width:100%;background:#0b1245;border:1px solid var(--line);border-radius:8px;color:var(--tx);padding:10px;font:inherit}
+textarea{min-height:55vh;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.qcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
+.qcard-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.qgrid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:600px){.qgrid2{grid-template-columns:1fr}}
+.qgrid3{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center}
+@media(max-width:600px){.qgrid3{grid-template-columns:1fr}}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:.9rem;cursor:pointer;color:var(--tx)}
+.chk input{width:auto;margin:0}
+.lbl{font-size:.82rem;color:var(--mut);display:grid;gap:4px}
 </style>
 </head>
 <body>
@@ -58,7 +67,7 @@ const TITLE="🎓 Chi vuol essere laureato?";
 const app=document.getElementById("app");
 const want=({"#conduttore":"host","#concorrente":"player","#pubblico":"aud"})[location.hash]||null;
 let tok=null;try{tok=sessionStorage.getItem("tok_"+want)}catch(e){}
-let V=null,off=0,err="",showP=true,confirmNew=false,edit=null,src=null;
+let V=null,off=0,err="",showP=true,confirmNew=false,edit=null,rawMode=false,src=null;
 const anim=new Set();
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 async function api(p,b){
@@ -79,7 +88,30 @@ function connect(){
 }
 function back(){const b=el("button","b n s","← Indietro");b.onclick=()=>{location.hash="";setTimeout(()=>location.reload(),0)};return b}
 const safeAmt=qi=>{for(let i=qi-1;i>=0;i--)if(V.safe[i])return V.prizes[i]||"0";return "niente"};
- 
+
+function cloneCfg(cfg){
+  const base=cfg&&typeof cfg==="object"?JSON.parse(JSON.stringify(cfg)):{};
+  const qs=Array.isArray(base.qs)?base.qs.map((q,idx)=>({
+    q:String(q&&q.q||""),
+    o:[0,1,2,3].map(i=>String(q&&Array.isArray(q.o)&&q.o[i]!=null?q.o[i]:"")),
+    a:Number.isInteger(q&&q.a)&&q.a>=0&&q.a<=3?q.a:0,
+    p:String(q&&q.p!=null?q.p:""),
+    s:Boolean(q&&q.s),
+    l:[0,1,2,3].map(i=>String(q&&Array.isArray(q.l)&&q.l[i]!=null?q.l[i]:["A","B","C","D"][i]))
+  })):[];
+  const lifeObj=base.life&&typeof base.life==="object"?base.life:{};
+  return {
+    qs,
+    life:{
+      f:lifeObj.f!==false,
+      a:lifeObj.a!==false,
+      p:lifeObj.p!==false
+    },
+    sec:Number.isFinite(Number(base.sec))&&Number(base.sec)>0?Number(base.sec):30,
+    rev:Boolean(base.rev)
+  };
+}
+
 function render(){
   if(edit!==null&&V&&V.role==="host"){renderEdit();return}
   app.textContent="";
@@ -115,7 +147,7 @@ function gate(){
   if(err)b.append(el("div","status",err));
   app.append(b);
 }
- 
+
 function game(){
   const s=V.s,q=V.cq,qi=s.qi,N=V.N,role=V.role,host=role==="host",done=s.v!==null,L=q.l;
   const tp=el("div","top");
@@ -199,7 +231,7 @@ function game(){
     bt("🆕 Nuova partita","n",()=>{confirmNew=true;render()},false);
     const pend=V.ppl.filter(p=>p.st==="pending").length;
     bt(`👤 Partecipanti${pend?" ("+pend+" in attesa)":""}`,"n",()=>{showP=!showP;render()},false);
-    bt("⚙️ Impostazioni","n",()=>{edit=JSON.stringify(V.cfg,null,1);render()},false);
+    bt("⚙️ Impostazioni","n",()=>{rawMode=false;edit=cloneCfg(V.cfg);render()},false);
     left.append(ctl);
     if(showP)left.append(parts());
     if(confirmNew){
@@ -228,17 +260,180 @@ function parts(){
   return p;
 }
 function renderEdit(){
+  if(!edit||typeof edit!=="object")edit=cloneCfg(V&&V.cfg);
   app.textContent="";
   app.append(el("h1",0,"⚙️ Impostazioni partita"));
-  const info=el("div","pnl");info.style.textAlign="left";
-  info.innerHTML="";
-  info.append(el("div",0,"Modifica il JSON: ogni domanda ha testo (q), 4 opzioni (o), indice della risposta corretta 0-3 (a), premio (p), traguardo sicuro (s) ed etichette delle 4 opzioni (l). Con “life” attivi o spegni gli aiuti, “sec” è la durata della telefonata, “rev” attiva l’entrata animata delle opzioni."));
-  const ta=el("textarea");ta.value=edit;ta.oninput=()=>{edit=ta.value};
-  const msg=el("div","status"),ctl=el("div","ctl"),sv=el("button","b g","💾 Salva e ricomincia"),cn=el("button","b n","Annulla");
-  cn.onclick=()=>{edit=null;render()};
-  sv.onclick=async()=>{let c;try{c=JSON.parse(edit)}catch(e){msg.textContent="JSON non valido: "+e.message;return}
-    const r=await api("h/config",{cfg:c});if(r.error){msg.textContent=r.error;return}edit=null;render()};
-  ctl.append(sv,cn);app.append(info,ta,msg,ctl);
+
+  const topBar=el("div","pnl");topBar.style.textAlign="left";
+  const topRow=el("div","row");topRow.style.justifyContent="space-between";
+  const infoTxt=el("span",0,rawMode
+    ?"Modalità JSON avanzata: modifica il codice direttamente."
+    :"Modifica domande, opzioni, risposta corretta e aiuti con i campi qui sotto.");
+  infoTxt.style.color="var(--mut)";infoTxt.style.fontSize=".9rem";
+
+  const modeBtn=el("button","b n s",rawMode?"📋 Vista a campi":"{ } Vista JSON");
+  modeBtn.onclick=()=>{
+    if(!rawMode){
+      edit=JSON.stringify(edit,null,2);
+      rawMode=true;
+    }else{
+      try{
+        edit=cloneCfg(JSON.parse(edit));
+        rawMode=false;
+      }catch(e){
+        msg.textContent="JSON non valido, correggilo prima di tornare ai campi: "+e.message;
+        return;
+      }
+    }
+    renderEdit();
+  };
+  topRow.append(infoTxt,modeBtn);
+  topBar.append(topRow);
+  app.append(topBar);
+
+  const msg=el("div","status");
+
+  if(rawMode){
+    const ta=el("textarea");
+    ta.value=typeof edit==="string"?edit:JSON.stringify(edit,null,2);
+    ta.oninput=()=>{edit=ta.value};
+    app.append(ta);
+  }else{
+    const genBox=el("div","qcard");
+    genBox.append(el("b",0,"🎛️ Aiuti e opzioni generali"));
+    const flagsRow=el("div","row");
+    const addChk=(labelText,checked,onChange)=>{
+      const lb=el("label","chk");
+      const cb=el("input");cb.type="checkbox";cb.checked=!!checked;
+      cb.onchange=()=>onChange(cb.checked);
+      lb.append(cb,el("span",0,labelText));
+      flagsRow.append(lb);
+    };
+    addChk("50:50",edit.life.f,v=>{edit.life.f=v});
+    addChk("Aiuto dal pubblico",edit.life.a,v=>{edit.life.a=v});
+    addChk("Telefonata a casa",edit.life.p,v=>{edit.life.p=v});
+    addChk("Entrata animata opzioni",edit.rev,v=>{edit.rev=v});
+    genBox.append(flagsRow);
+
+    const secRow=el("div","qgrid2");
+    const secWrap=el("label","lbl",el("span",0,"Durata telefonata (secondi)"));
+    const secIn=el("input");secIn.type="number";secIn.min="5";secIn.max="300";secIn.value=edit.sec;
+    secIn.oninput=()=>{const n=parseInt(secIn.value,10);edit.sec=Number.isFinite(n)&&n>0?n:30};
+    secWrap.append(secIn);
+
+    const addQWrap=el("div");addQWrap.style.display="flex";addQWrap.style.alignItems="flex-end";addQWrap.style.justifyContent="flex-end";
+    const addQBtn=el("button","b g","+ Aggiungi domanda");
+    addQBtn.onclick=()=>{
+      const nextNum=edit.qs.length+1;
+      edit.qs.push({
+        q:"",
+        o:["","","",""],
+        a:0,
+        p:`€ ${nextNum*100}`,
+        s:false,
+        l:["A","B","C","D"]
+      });
+      renderEdit();
+    };
+    addQWrap.append(addQBtn);
+    secRow.append(secWrap,addQWrap);
+    genBox.append(secRow);
+    app.append(genBox);
+
+    edit.qs.forEach((item,idx)=>{
+      const card=el("div","qcard");
+      const head=el("div","qcard-top");
+      head.append(el("b",0,`Domanda ${idx+1}`));
+
+      const act=el("div","row");
+      const up=el("button","b n s","↑");up.disabled=idx===0;
+      up.onclick=()=>{
+        [edit.qs[idx-1],edit.qs[idx]]=[edit.qs[idx],edit.qs[idx-1]];
+        renderEdit();
+      };
+      const dn=el("button","b n s","↓");dn.disabled=idx===edit.qs.length-1;
+      dn.onclick=()=>{
+        [edit.qs[idx+1],edit.qs[idx]]=[edit.qs[idx],edit.qs[idx+1]];
+        renderEdit();
+      };
+      const rm=el("button","b r s","Elimina");rm.disabled=edit.qs.length<=1;
+      rm.onclick=()=>{
+        edit.qs.splice(idx,1);
+        renderEdit();
+      };
+      act.append(up,dn,rm);
+      head.append(act);
+      card.append(head);
+
+      const qLbl=el("label","lbl",el("span",0,"Testo della domanda"));
+      const qIn=el("input");qIn.type="text";qIn.value=item.q;qIn.placeholder="Scrivi qui la domanda...";
+      qIn.oninput=()=>{item.q=qIn.value};
+      qLbl.append(qIn);
+      card.append(qLbl);
+
+      const optsGrid=el("div","qgrid2");
+      [0,1,2,3].forEach(oi=>{
+        const oWrap=el("div","row");oWrap.style.flexWrap="nowrap";
+        const letIn=el("input");letIn.type="text";letIn.value=item.l[oi]||["A","B","C","D"][oi];
+        letIn.maxLength=4;letIn.style.width="56px";letIn.style.textAlign="center";
+        letIn.oninput=()=>{item.l[oi]=letIn.value};
+
+        const txtIn=el("input");txtIn.type="text";txtIn.value=item.o[oi]||"";
+        txtIn.placeholder=`Opzione ${["A","B","C","D"][oi]}`;
+        txtIn.oninput=()=>{item.o[oi]=txtIn.value};
+
+        oWrap.append(letIn,txtIn);
+        optsGrid.append(oWrap);
+      });
+      card.append(optsGrid);
+
+      const metaGrid=el("div","qgrid3");
+      const corLbl=el("label","lbl",el("span",0,"Risposta corretta"));
+      const corSel=el("select");
+      [0,1,2,3].forEach(oi=>{
+        const opt=el("option");opt.value=String(oi);
+        const tag=item.l[oi]||["A","B","C","D"][oi];
+        opt.textContent=`${tag}${item.o[oi]?" — "+item.o[oi]:""}`;
+        if(item.a===oi)opt.selected=true;
+        corSel.append(opt);
+      });
+      corSel.onchange=()=>{item.a=parseInt(corSel.value,10)||0};
+      corLbl.append(corSel);
+
+      const przLbl=el("label","lbl",el("span",0,"Premio domanda"));
+      const przIn=el("input");przIn.type="text";przIn.value=item.p||"";przIn.placeholder="es. € 500";
+      przIn.oninput=()=>{item.p=przIn.value};
+      przLbl.append(przIn);
+
+      const safeLbl=el("label","chk");safeLbl.style.marginTop="16px";
+      const safeCb=el("input");safeCb.type="checkbox";safeCb.checked=!!item.s;
+      safeCb.onchange=()=>{item.s=safeCb.checked};
+      safeLbl.append(safeCb,el("span",0,"Traguardo sicuro"));
+
+      metaGrid.append(corLbl,przLbl,safeLbl);
+      card.append(metaGrid);
+      app.append(card);
+    });
+  }
+
+  const ctl=el("div","ctl");
+  const sv=el("button","b g","💾 Salva e ricomincia");
+  const cn=el("button","b n","Annulla");
+  cn.onclick=()=>{edit=null;rawMode=false;msg.textContent="";render()};
+  sv.onclick=async()=>{
+    let payload;
+    if(rawMode){
+      try{payload=JSON.parse(edit)}
+      catch(e){msg.textContent="JSON non valido: "+e.message;return}
+    }else{
+      payload=cloneCfg(edit);
+    }
+    const r=await api("h/config",{cfg:payload});
+    if(r.error){msg.textContent=r.error;return}
+    edit=null;rawMode=false;msg.textContent="";render();
+  };
+  ctl.append(sv,cn);
+  app.append(msg,ctl);
 }
 function tick(){
   const c=document.getElementById("cd");if(!c||!V||!V.s||!V.s.ph)return;
