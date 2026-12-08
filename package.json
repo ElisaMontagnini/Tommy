@@ -1,0 +1,8 @@
+{
+  "name": "chi-vuol-essere-laureato",
+  "version": "1.0.0",
+  "description": "Quiz multigiocatore: conduttore, concorrente e pubblico",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
