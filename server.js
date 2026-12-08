@@ -90,7 +90,7 @@ function hostAct(act, b) {
       ST.poll = 'closed'; ST.res = r; break; }
     case 'endphone': ST.ph = null; break;
     case 'restart': ST = S0(); break;
-    case 'newgame': ST = S0(); votes.clear(); P.forEach(p => { p.st = 'pending'; }); break;
+    case 'newgame': ST = S0(); votes.clear(); P.clear(); break;
     case 'role': { const p = P.get(b.id); if (!p || !['aud', 'player', 'no'].includes(b.r)) break;
       if (b.r === 'player') P.forEach(x => { if (x.st === 'player') x.st = 'aud'; }); p.st = b.r; break; }
     case 'config': CFG = norm(b.cfg); fs.writeFileSync(CFG_FILE, JSON.stringify(CFG, null, 1)); ST = S0(); break;
