@@ -115,8 +115,10 @@ function connect(){
   src.onmessage=e=>{const d=JSON.parse(e.data);
     if(d.bad){tok=null;try{sessionStorage.removeItem("tok_"+want)}catch(x){}src.close();V=null}
     else{V=d;off=d.now-Date.now();err=""}
+    /* non ridisegnare mentre il conduttore sta modificando le impostazioni */
+    if(edit!==null&&!d.bad)return;
     render()};
-  src.onerror=()=>{err="Connessione persa, riprovo…";render()};
+  src.onerror=()=>{err="Connessione persa, riprovo…";if(edit===null)render()};
 }
 function back(){const b=el("button","b n s","← Indietro");b.onclick=()=>{location.hash="";setTimeout(()=>location.reload(),0)};return b}
 const safeAmt=qi=>{for(let i=qi-1;i>=0;i--)if(V.safe[i])return V.prizes[i]||"0";return "niente"};
