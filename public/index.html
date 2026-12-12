@@ -391,4 +391,187 @@ function renderEdit(){
   bk.append(exp,imp,fi);
   const dr=lsGet(DRAFT);
   if(dr){
-    const
+    const rs=el("button","b n s","↩ Ripristina bozza locale");
+    rs.onclick=()=>{
+      try{
+        const raw=JSON.parse(dr);
+        const c=cloneCfg(raw);
+        if(!c.title)c.title=String(raw&&raw.title||"");
+        edit=rawMode?JSON.stringify(c,null,2):c;renderEdit();
+      }catch(e){msg.textContent="Bozza non leggibile: "+e.message}
+    };
+    bk.append(rs);
+  }
+  const note=el("div",0,"Ogni modifica viene conservata come bozza in questo browser; “Salva e ricomincia” la invia al server.");
+  note.style.cssText="color:var(--mut);font-size:.8rem;margin-top:6px";
+  topBar.append(bk,note);
+  app.append(topBar);
+
+  if(rawMode){
+    const ta=el("textarea");
+    ta.value=typeof edit==="string"?edit:JSON.stringify(edit,null,2);
+    ta.oninput=()=>{edit=ta.value};
+    app.append(ta);
+  }else{
+    const genBox=el("div","qcard");
+    genBox.append(el("b",0,"🎛️ Titolo, aiuti e opzioni generali"));
+
+    const tLbl=el("label","lbl",el("span",0,"Titolo del gioco"));
+    const tIn=el("input");tIn.type="text";tIn.maxLength=80;tIn.value=edit.title||"";
+    tIn.placeholder=DEF_TITLE;
+    tIn.oninput=()=>{edit.title=tIn.value};
+    tLbl.append(tIn);
+    genBox.append(tLbl);
+
+    const flagsRow=el("div","row");
+    const addChk=(labelText,checked,onChange)=>{
+      const lb=el("label","chk");
+      const cb=el("input");cb.type="checkbox";cb.checked=!!checked;
+      cb.onchange=()=>onChange(cb.checked);
+      lb.append(cb,el("span",0,labelText));
+      flagsRow.append(lb);
+    };
+    addChk("50:50",edit.life.f,v=>{edit.life.f=v});
+    addChk("Aiuto dal pubblico",edit.life.a,v=>{edit.life.a=v});
+    addChk("Telefonata a casa",edit.life.p,v=>{edit.life.p=v});
+    addChk("Entrata animata opzioni",edit.rev,v=>{edit.rev=v});
+    genBox.append(flagsRow);
+
+    const secRow=el("div","qgrid2");
+    const secWrap=el("label","lbl",el("span",0,"Durata telefonata (secondi)"));
+    const secIn=el("input");secIn.type="number";secIn.min="5";secIn.max="300";secIn.value=edit.sec;
+    secIn.oninput=()=>{const n=parseInt(secIn.value,10);edit.sec=Number.isFinite(n)&&n>0?n:30};
+    secWrap.append(secIn);
+
+    const addQWrap=el("div");addQWrap.style.display="flex";addQWrap.style.alignItems="flex-end";addQWrap.style.justifyContent="flex-end";
+    const addQBtn=el("button","b g","+ Aggiungi domanda");
+    addQBtn.onclick=()=>{
+      const nextNum=edit.qs.length+1;
+      edit.qs.push({
+        q:"",
+        n:"",
+        o:["","","",""],
+        a:0,
+        p:`€ ${nextNum*100}`,
+        s:false,
+        l:["A","B","C","D"]
+      });
+      saveDraft();renderEdit();
+    };
+    addQWrap.append(addQBtn);
+    secRow.append(secWrap,addQWrap);
+    genBox.append(secRow);
+    app.append(genBox);
+
+    edit.qs.forEach((item,idx)=>{
+      const card=el("div","qcard");
+      const head=el("div","qcard-top");
+      const headTxt=el("b",0,item.n||`Domanda ${idx+1}`);
+      head.append(headTxt);
+
+      const act=el("div","row");
+      const up=el("button","b n s","↑");up.disabled=idx===0;
+      up.onclick=()=>{
+        [edit.qs[idx-1],edit.qs[idx]]=[edit.qs[idx],edit.qs[idx-1]];
+        saveDraft();renderEdit();
+      };
+      const dn=el("button","b n s","↓");dn.disabled=idx===edit.qs.length-1;
+      dn.onclick=()=>{
+        [edit.qs[idx+1],edit.qs[idx]]=[edit.qs[idx],edit.qs[idx+1]];
+        saveDraft();renderEdit();
+      };
+      const rm=el("button","b r s","Elimina");rm.disabled=edit.qs.length<=1;
+      rm.onclick=()=>{
+        edit.qs.splice(idx,1);
+        saveDraft();renderEdit();
+      };
+      act.append(up,dn,rm);
+      head.append(act);
+      card.append(head);
+
+      const nLbl=el("label","lbl",el("span",0,"Nome della domanda (lascia vuoto per “Domanda "+(idx+1)+"”)"));
+      const nIn=el("input");nIn.type="text";nIn.maxLength=40;nIn.value=item.n||"";
+      nIn.placeholder=`Domanda ${idx+1}`;
+      nIn.oninput=()=>{item.n=nIn.value;headTxt.textContent=nIn.value.trim()||`Domanda ${idx+1}`};
+      nLbl.append(nIn);
+      card.append(nLbl);
+
+      const qLbl=el("label","lbl",el("span",0,"Testo della domanda"));
+      const qIn=el("input");qIn.type="text";qIn.value=item.q;qIn.placeholder="Scrivi qui la domanda...";
+      qIn.oninput=()=>{item.q=qIn.value};
+      qLbl.append(qIn);
+      card.append(qLbl);
+
+      const optsGrid=el("div","qgrid2");
+      [0,1,2,3].forEach(oi=>{
+        const oWrap=el("div","row");oWrap.style.flexWrap="nowrap";
+        const letIn=el("input");letIn.type="text";letIn.value=item.l[oi]||["A","B","C","D"][oi];
+        letIn.maxLength=4;letIn.style.width="56px";letIn.style.textAlign="center";
+        letIn.oninput=()=>{item.l[oi]=letIn.value};
+
+        const txtIn=el("input");txtIn.type="text";txtIn.value=item.o[oi]||"";
+        txtIn.placeholder=`Opzione ${["A","B","C","D"][oi]}`;
+        txtIn.oninput=()=>{item.o[oi]=txtIn.value};
+
+        oWrap.append(letIn,txtIn);
+        optsGrid.append(oWrap);
+      });
+      card.append(optsGrid);
+
+      const metaGrid=el("div","qgrid3");
+      const corLbl=el("label","lbl",el("span",0,"Risposta corretta"));
+      const corSel=el("select");
+      [0,1,2,3].forEach(oi=>{
+        const opt=el("option");opt.value=String(oi);
+        const tag=item.l[oi]||["A","B","C","D"][oi];
+        opt.textContent=`${tag}${item.o[oi]?" — "+item.o[oi]:""}`;
+        if(item.a===oi)opt.selected=true;
+        corSel.append(opt);
+      });
+      corSel.onchange=()=>{item.a=parseInt(corSel.value,10)||0};
+      corLbl.append(corSel);
+
+      const przLbl=el("label","lbl",el("span",0,"Premio domanda"));
+      const przIn=el("input");przIn.type="text";przIn.value=item.p||"";przIn.placeholder="es. € 500";
+      przIn.oninput=()=>{item.p=przIn.value};
+      przLbl.append(przIn);
+
+      const safeLbl=el("label","chk");safeLbl.style.marginTop="16px";
+      const safeCb=el("input");safeCb.type="checkbox";safeCb.checked=!!item.s;
+      safeCb.onchange=()=>{item.s=safeCb.checked};
+      safeLbl.append(safeCb,el("span",0,"Traguardo sicuro"));
+
+      metaGrid.append(corLbl,przLbl,safeLbl);
+      card.append(metaGrid);
+      app.append(card);
+    });
+  }
+
+  const ctl=el("div","ctl");
+  const sv=el("button","b g","💾 Salva e ricomincia");
+  const cn=el("button","b n","Annulla");
+  cn.onclick=()=>{edit=null;rawMode=false;msg.textContent="";render()};
+  sv.onclick=async()=>{
+    let payload;
+    try{payload=toServer(rawMode?JSON.parse(edit):edit)}
+    catch(e){msg.textContent="JSON non valido: "+e.message;return}
+    const r=await api("h/config",{cfg:payload});
+    if(r.error){msg.textContent=r.error;return}
+    lsDel(DRAFT);
+    const t=decQ(payload.qs[0]&&payload.qs[0].q).title;
+    if(t)lsSet("last_title",t);
+    edit=null;rawMode=false;msg.textContent="";render();
+  };
+  ctl.append(sv,cn);
+  app.append(msg,ctl);
+}
+function tick(){
+  const c=document.getElementById("cd");if(!c||!V||!V.s||!V.s.ph)return;
+  const r=Math.max(0,Math.ceil(V.s.ph.dur-(Date.now()+off-V.s.ph.t0)/1000));
+  c.textContent=r>0?r+" s":"tempo scaduto!";
+}
+setInterval(tick,400);
+render();connect();
+</script>
+</body>
+</html>
