@@ -71,18 +71,34 @@ let V=null,off=0,err="",showP=true,confirmNew=false,edit=null,rawMode=false,src=
 const anim=new Set();
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 
-/* ---- titolo dinamico ---- */
+/* ---- titolo e nomi domanda: salvati dentro il testo della domanda ---- */
+/* formato nel testo salvato:  {{Titolo}}[[Nome domanda]]Testo della domanda */
+const RE_T=/^\s*\{\{([^}]*)\}\}\s*/;
+const RE_N=/^\s*\[\[([^\]]*)\]\]\s*/;
+const clean=s=>String(s||"").replace(/[\[\]{}]/g,"").trim();
+function decQ(s){
+  s=String(s==null?"":s);let title="",name="",m=s.match(RE_T);
+  if(m){title=m[1].trim();s=s.slice(m[0].length)}
+  m=s.match(RE_N);
+  if(m){name=m[1].trim();s=s.slice(m[0].length)}
+  return {title,name,text:s};
+}
+function encQ(title,name,text){
+  const t=clean(title).slice(0,80),n=clean(name).slice(0,40);
+  return (t?"{{"+t+"}}":"")+(n?"[["+n+"]]":"")+String(text||"");
+}
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
-function gameTitle(){
+function curTitle(){
+  if(V&&V.cq&&V.cq.q){const t=decQ(V.cq.q).title;if(t)return t}
   const t=V&&(V.title||(V.cfg&&V.cfg.title));
-  return (t&&String(t).trim())||lsGet("last_title")||DEF_TITLE;
+  return t&&String(t).trim()?String(t).trim():"";
 }
+function gameTitle(){return curTitle()||lsGet("last_title")||DEF_TITLE}
 function T(){return "🎓 "+gameTitle()}
 function syncTitle(){
-  const t=V&&(V.title||(V.cfg&&V.cfg.title));
-  if(t&&String(t).trim())lsSet("last_title",String(t).trim());
+  const t=curTitle();if(t)lsSet("last_title",t);
   document.title=gameTitle();
 }
 
@@ -105,19 +121,26 @@ function connect(){
 function back(){const b=el("button","b n s","← Indietro");b.onclick=()=>{location.hash="";setTimeout(()=>location.reload(),0)};return b}
 const safeAmt=qi=>{for(let i=qi-1;i>=0;i--)if(V.safe[i])return V.prizes[i]||"0";return "niente"};
 
+/* modello usato nell'editor: ogni domanda ha anche "n" (nome) e la config ha "title" */
 function cloneCfg(cfg){
   const base=cfg&&typeof cfg==="object"?JSON.parse(JSON.stringify(cfg)):{};
-  const qs=Array.isArray(base.qs)?base.qs.map((q,idx)=>({
-    q:String(q&&q.q||""),
-    o:[0,1,2,3].map(i=>String(q&&Array.isArray(q.o)&&q.o[i]!=null?q.o[i]:"")),
-    a:Number.isInteger(q&&q.a)&&q.a>=0&&q.a<=3?q.a:0,
-    p:String(q&&q.p!=null?q.p:""),
-    s:Boolean(q&&q.s),
-    l:[0,1,2,3].map(i=>String(q&&Array.isArray(q.l)&&q.l[i]!=null?q.l[i]:["A","B","C","D"][i]))
-  })):[];
+  let dt="";
+  const qs=Array.isArray(base.qs)?base.qs.map((q,idx)=>{
+    const d=decQ(q&&q.q);
+    if(idx===0||!dt)dt=dt||d.title;
+    return {
+      q:d.text,
+      n:String(q&&q.n!=null?q.n:d.name).slice(0,40),
+      o:[0,1,2,3].map(i=>String(q&&Array.isArray(q.o)&&q.o[i]!=null?q.o[i]:"")),
+      a:Number.isInteger(q&&q.a)&&q.a>=0&&q.a<=3?q.a:0,
+      p:String(q&&q.p!=null?q.p:""),
+      s:Boolean(q&&q.s),
+      l:[0,1,2,3].map(i=>String(q&&Array.isArray(q.l)&&q.l[i]!=null?q.l[i]:["A","B","C","D"][i]))
+    };
+  }):[];
   const lifeObj=base.life&&typeof base.life==="object"?base.life:{};
   return {
-    title:String(base.title!=null&&String(base.title).trim()?base.title:gameTitle()).slice(0,80),
+    title:String(dt||base.title||"").trim().slice(0,80),
     qs,
     life:{
       f:lifeObj.f!==false,
@@ -126,6 +149,15 @@ function cloneCfg(cfg){
     },
     sec:Number.isFinite(Number(base.sec))&&Number(base.sec)>0?Number(base.sec):30,
     rev:Boolean(base.rev)
+  };
+}
+/* converte il modello dell'editor nel formato che il server già conosce */
+function toServer(raw){
+  const c=cloneCfg(raw);
+  const title=String(raw&&raw.title||"").trim()||DEF_TITLE;
+  return {
+    qs:c.qs.map(q=>({q:encQ(title,q.n,q.q),o:q.o,a:q.a,p:q.p,s:q.s,l:q.l})),
+    life:c.life,sec:c.sec,rev:c.rev
   };
 }
 
@@ -177,12 +209,16 @@ function gate(){
 
 function game(){
   const s=V.s,q=V.cq,qi=s.qi,N=V.N,role=V.role,host=role==="host",done=s.v!==null,L=q.l;
+  const qd=decQ(q.q);
   const tp=el("div","top");
+  const qLabel=qd.name
+    ?`${qd.name} · ${qi+1}/${N}${q.p?" · "+q.p:""}`
+    :`Domanda ${qi+1}/${N}${q.p?" · "+q.p:""}`;
   tp.append(back(),el("div","badge",{host:"Conduttore",player:"Concorrente",aud:"Pubblico"}[role]),
-    el("div","badge",`Domanda ${qi+1}/${N}${q.p?" · "+q.p:""}`),el("div","badge","🟢 in linea"));
+    el("div","badge",qLabel),el("div","badge","🟢 in linea"));
   app.append(el("h1",0,T()),tp);
   const main=el("div","main"),left=el("div");
-  left.append(el("div","q",q.q));
+  left.append(el("div","q",qd.text));
   const og=el("div","opts");
   q.o.forEach((t,i)=>{
     const gone=s.hide.includes(i),shown=!V.rev||done||s.shown.includes(i);
@@ -258,7 +294,10 @@ function game(){
     bt("🆕 Nuova partita","n",()=>{confirmNew=true;render()},false);
     const pend=V.ppl.filter(p=>p.st==="pending").length;
     bt(`👤 Partecipanti${pend?" ("+pend+" in attesa)":""}`,"n",()=>{showP=!showP;render()},false);
-    bt("⚙️ Impostazioni","n",()=>{rawMode=false;edit=cloneCfg(V.cfg);render()},false);
+    bt("⚙️ Impostazioni","n",()=>{
+      rawMode=false;edit=cloneCfg(V.cfg);
+      if(!edit.title)edit.title=gameTitle();
+      render()},false);
     left.append(ctl);
     if(showP)left.append(parts());
     if(confirmNew){
@@ -287,9 +326,8 @@ function parts(){
   return p;
 }
 function renderEdit(){
-  if(!edit||typeof edit!=="object"){
-    if(typeof edit!=="string")edit=cloneCfg(V&&V.cfg);
-  }
+  if(typeof edit!=="object"&&typeof edit!=="string")edit=cloneCfg(V&&V.cfg);
+  if(!edit)edit=cloneCfg(V&&V.cfg);
   app.textContent="";
   app.append(el("h1",0,"⚙️ Impostazioni partita"));
 
@@ -299,7 +337,7 @@ function renderEdit(){
   const topRow=el("div","row");topRow.style.justifyContent="space-between";
   const infoTxt=el("span",0,rawMode
     ?"Modalità JSON avanzata: modifica il codice direttamente."
-    :"Modifica titolo, domande, opzioni, risposta corretta e aiuti con i campi qui sotto.");
+    :"Modifica titolo, nomi, domande, opzioni, risposta corretta e aiuti con i campi qui sotto.");
   infoTxt.style.color="var(--mut)";infoTxt.style.fontSize=".9rem";
 
   const modeBtn=el("button","b n s",rawMode?"📋 Vista a campi":"{ } Vista JSON");
@@ -309,7 +347,9 @@ function renderEdit(){
       rawMode=true;
     }else{
       try{
-        edit=cloneCfg(JSON.parse(edit));
+        const keep=JSON.parse(edit);
+        edit=cloneCfg(keep);
+        if(!edit.title)edit.title=String(keep&&keep.title||"");
         rawMode=false;
       }catch(e){
         msg.textContent="JSON non valido, correggilo prima di tornare ai campi: "+e.message;
@@ -326,7 +366,7 @@ function renderEdit(){
   const exp=el("button","b n s","⬇ Scarica backup");
   exp.onclick=()=>{
     let data;
-    try{data=rawMode?JSON.parse(edit):cloneCfg(edit)}catch(e){msg.textContent="JSON non valido: "+e.message;return}
+    try{data=rawMode?JSON.parse(edit):edit}catch(e){msg.textContent="JSON non valido: "+e.message;return}
     const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
     const a=document.createElement("a");a.href=URL.createObjectURL(blob);
     a.download="domande-quiz.json";document.body.append(a);a.click();a.remove();
@@ -339,7 +379,9 @@ function renderEdit(){
     const rd=new FileReader();
     rd.onload=()=>{
       try{
-        const c=cloneCfg(JSON.parse(String(rd.result)));
+        const raw=JSON.parse(String(rd.result));
+        const c=cloneCfg(raw);
+        if(!c.title)c.title=String(raw&&raw.title||"");
         edit=rawMode?JSON.stringify(c,null,2):c;saveDraft();renderEdit();
       }catch(e){msg.textContent="File non valido: "+e.message}
     };
@@ -349,177 +391,4 @@ function renderEdit(){
   bk.append(exp,imp,fi);
   const dr=lsGet(DRAFT);
   if(dr){
-    const rs=el("button","b n s","↩ Ripristina bozza locale");
-    rs.onclick=()=>{
-      try{const c=cloneCfg(JSON.parse(dr));edit=rawMode?JSON.stringify(c,null,2):c;renderEdit()}
-      catch(e){msg.textContent="Bozza non leggibile: "+e.message}
-    };
-    bk.append(rs);
-  }
-  const note=el("div",0,"Ogni modifica viene conservata come bozza in questo browser; “Salva” la invia al server.");
-  note.style.cssText="color:var(--mut);font-size:.8rem;margin-top:6px";
-  topBar.append(bk,note);
-  app.append(topBar);
-
-  if(rawMode){
-    const ta=el("textarea");
-    ta.value=typeof edit==="string"?edit:JSON.stringify(edit,null,2);
-    ta.oninput=()=>{edit=ta.value};
-    app.append(ta);
-  }else{
-    const genBox=el("div","qcard");
-    genBox.append(el("b",0,"🎛️ Titolo, aiuti e opzioni generali"));
-
-    const tLbl=el("label","lbl",el("span",0,"Titolo del gioco"));
-    const tIn=el("input");tIn.type="text";tIn.maxLength=80;tIn.value=edit.title||"";
-    tIn.placeholder=DEF_TITLE;
-    tIn.oninput=()=>{edit.title=tIn.value};
-    tLbl.append(tIn);
-    genBox.append(tLbl);
-
-    const flagsRow=el("div","row");
-    const addChk=(labelText,checked,onChange)=>{
-      const lb=el("label","chk");
-      const cb=el("input");cb.type="checkbox";cb.checked=!!checked;
-      cb.onchange=()=>onChange(cb.checked);
-      lb.append(cb,el("span",0,labelText));
-      flagsRow.append(lb);
-    };
-    addChk("50:50",edit.life.f,v=>{edit.life.f=v});
-    addChk("Aiuto dal pubblico",edit.life.a,v=>{edit.life.a=v});
-    addChk("Telefonata a casa",edit.life.p,v=>{edit.life.p=v});
-    addChk("Entrata animata opzioni",edit.rev,v=>{edit.rev=v});
-    genBox.append(flagsRow);
-
-    const secRow=el("div","qgrid2");
-    const secWrap=el("label","lbl",el("span",0,"Durata telefonata (secondi)"));
-    const secIn=el("input");secIn.type="number";secIn.min="5";secIn.max="300";secIn.value=edit.sec;
-    secIn.oninput=()=>{const n=parseInt(secIn.value,10);edit.sec=Number.isFinite(n)&&n>0?n:30};
-    secWrap.append(secIn);
-
-    const addQWrap=el("div");addQWrap.style.display="flex";addQWrap.style.alignItems="flex-end";addQWrap.style.justifyContent="flex-end";
-    const addQBtn=el("button","b g","+ Aggiungi domanda");
-    addQBtn.onclick=()=>{
-      const nextNum=edit.qs.length+1;
-      edit.qs.push({
-        q:"",
-        o:["","","",""],
-        a:0,
-        p:`€ ${nextNum*100}`,
-        s:false,
-        l:["A","B","C","D"]
-      });
-      saveDraft();renderEdit();
-    };
-    addQWrap.append(addQBtn);
-    secRow.append(secWrap,addQWrap);
-    genBox.append(secRow);
-    app.append(genBox);
-
-    edit.qs.forEach((item,idx)=>{
-      const card=el("div","qcard");
-      const head=el("div","qcard-top");
-      head.append(el("b",0,`Domanda ${idx+1}`));
-
-      const act=el("div","row");
-      const up=el("button","b n s","↑");up.disabled=idx===0;
-      up.onclick=()=>{
-        [edit.qs[idx-1],edit.qs[idx]]=[edit.qs[idx],edit.qs[idx-1]];
-        saveDraft();renderEdit();
-      };
-      const dn=el("button","b n s","↓");dn.disabled=idx===edit.qs.length-1;
-      dn.onclick=()=>{
-        [edit.qs[idx+1],edit.qs[idx]]=[edit.qs[idx],edit.qs[idx+1]];
-        saveDraft();renderEdit();
-      };
-      const rm=el("button","b r s","Elimina");rm.disabled=edit.qs.length<=1;
-      rm.onclick=()=>{
-        edit.qs.splice(idx,1);
-        saveDraft();renderEdit();
-      };
-      act.append(up,dn,rm);
-      head.append(act);
-      card.append(head);
-
-      const qLbl=el("label","lbl",el("span",0,"Testo della domanda"));
-      const qIn=el("input");qIn.type="text";qIn.value=item.q;qIn.placeholder="Scrivi qui la domanda...";
-      qIn.oninput=()=>{item.q=qIn.value};
-      qLbl.append(qIn);
-      card.append(qLbl);
-
-      const optsGrid=el("div","qgrid2");
-      [0,1,2,3].forEach(oi=>{
-        const oWrap=el("div","row");oWrap.style.flexWrap="nowrap";
-        const letIn=el("input");letIn.type="text";letIn.value=item.l[oi]||["A","B","C","D"][oi];
-        letIn.maxLength=4;letIn.style.width="56px";letIn.style.textAlign="center";
-        letIn.oninput=()=>{item.l[oi]=letIn.value};
-
-        const txtIn=el("input");txtIn.type="text";txtIn.value=item.o[oi]||"";
-        txtIn.placeholder=`Opzione ${["A","B","C","D"][oi]}`;
-        txtIn.oninput=()=>{item.o[oi]=txtIn.value};
-
-        oWrap.append(letIn,txtIn);
-        optsGrid.append(oWrap);
-      });
-      card.append(optsGrid);
-
-      const metaGrid=el("div","qgrid3");
-      const corLbl=el("label","lbl",el("span",0,"Risposta corretta"));
-      const corSel=el("select");
-      [0,1,2,3].forEach(oi=>{
-        const opt=el("option");opt.value=String(oi);
-        const tag=item.l[oi]||["A","B","C","D"][oi];
-        opt.textContent=`${tag}${item.o[oi]?" — "+item.o[oi]:""}`;
-        if(item.a===oi)opt.selected=true;
-        corSel.append(opt);
-      });
-      corSel.onchange=()=>{item.a=parseInt(corSel.value,10)||0};
-      corLbl.append(corSel);
-
-      const przLbl=el("label","lbl",el("span",0,"Premio domanda"));
-      const przIn=el("input");przIn.type="text";przIn.value=item.p||"";przIn.placeholder="es. € 500";
-      przIn.oninput=()=>{item.p=przIn.value};
-      przLbl.append(przIn);
-
-      const safeLbl=el("label","chk");safeLbl.style.marginTop="16px";
-      const safeCb=el("input");safeCb.type="checkbox";safeCb.checked=!!item.s;
-      safeCb.onchange=()=>{item.s=safeCb.checked};
-      safeLbl.append(safeCb,el("span",0,"Traguardo sicuro"));
-
-      metaGrid.append(corLbl,przLbl,safeLbl);
-      card.append(metaGrid);
-      app.append(card);
-    });
-  }
-
-  const ctl=el("div","ctl");
-  const sv=el("button","b g","💾 Salva e ricomincia");
-  const cn=el("button","b n","Annulla");
-  cn.onclick=()=>{edit=null;rawMode=false;msg.textContent="";render()};
-  sv.onclick=async()=>{
-    let payload;
-    if(rawMode){
-      try{payload=cloneCfg(JSON.parse(edit))}
-      catch(e){msg.textContent="JSON non valido: "+e.message;return}
-    }else{
-      payload=cloneCfg(edit);
-    }
-    const r=await api("h/config",{cfg:payload});
-    if(r.error){msg.textContent=r.error;return}
-    lsDel(DRAFT);
-    if(payload.title)lsSet("last_title",payload.title);
-    edit=null;rawMode=false;msg.textContent="";render();
-  };
-  ctl.append(sv,cn);
-  app.append(msg,ctl);
-}
-function tick(){
-  const c=document.getElementById("cd");if(!c||!V||!V.s||!V.s.ph)return;
-  const r=Math.max(0,Math.ceil(V.s.ph.dur-(Date.now()+off-V.s.ph.t0)/1000));
-  c.textContent=r>0?r+" s":"tempo scaduto!";
-}
-setInterval(tick,400);
-render();connect();
-</script>
-</body>
-</html>
+    const
