@@ -63,13 +63,29 @@ textarea{min-height:55vh;font-family:ui-monospace,Menlo,Consolas,monospace;font-
 <body>
 <div class="wrap" id="app"></div>
 <script>
-const TITLE="🎓 Chi vuol essere laureato?";
+const DEF_TITLE="Chi vuol essere laureato?";
 const app=document.getElementById("app");
 const want=({"#conduttore":"host","#concorrente":"player","#pubblico":"aud"})[location.hash]||null;
 let tok=null;try{tok=sessionStorage.getItem("tok_"+want)}catch(e){}
 let V=null,off=0,err="",showP=true,confirmNew=false,edit=null,rawMode=false,src=null;
 const anim=new Set();
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+
+/* ---- titolo dinamico ---- */
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
+function gameTitle(){
+  const t=V&&(V.title||(V.cfg&&V.cfg.title));
+  return (t&&String(t).trim())||lsGet("last_title")||DEF_TITLE;
+}
+function T(){return "🎓 "+gameTitle()}
+function syncTitle(){
+  const t=V&&(V.title||(V.cfg&&V.cfg.title));
+  if(t&&String(t).trim())lsSet("last_title",String(t).trim());
+  document.title=gameTitle();
+}
+
 async function api(p,b){
   try{const r=await fetch("/api/"+p,{method:"POST",headers:{"content-type":"application/json","x-token":tok||""},body:JSON.stringify(b||{})});
     const j=await r.json().catch(()=>({}));if(!r.ok&&!j.error)j.error="Errore "+r.status;return j}
@@ -101,6 +117,7 @@ function cloneCfg(cfg){
   })):[];
   const lifeObj=base.life&&typeof base.life==="object"?base.life:{};
   return {
+    title:String(base.title!=null&&String(base.title).trim()?base.title:gameTitle()).slice(0,80),
     qs,
     life:{
       f:lifeObj.f!==false,
@@ -112,11 +129,21 @@ function cloneCfg(cfg){
   };
 }
 
+/* ---- bozza locale: ogni modifica nell'editor viene conservata in questo browser ---- */
+const DRAFT="draft_cfg";
+function saveDraft(){
+  if(edit===null||!V||V.role!=="host")return;
+  lsSet(DRAFT,typeof edit==="string"?edit:JSON.stringify(edit));
+}
+app.addEventListener("input",()=>{if(edit!==null)saveDraft()});
+app.addEventListener("change",()=>{if(edit!==null)saveDraft()});
+
 function render(){
+  syncTitle();
   if(edit!==null&&V&&V.role==="host"){renderEdit();return}
   app.textContent="";
   if(!want){
-    app.append(el("h1",0,TITLE));
+    app.append(el("h1",0,T()));
     const r=el("div","roles");
     [["#conduttore","🎬 Conduttore","Gestisce domande, verdetto e aiuti (serve la password)"],
      ["#concorrente","🙋 Concorrente","Può solo toccare le opzioni di risposta"],
@@ -128,7 +155,7 @@ function render(){
   game();
 }
 function gate(){
-  const tp=el("div","top");tp.append(back());app.append(tp,el("h1",0,TITLE));
+  const tp=el("div","top");tp.append(back());app.append(tp,el("h1",0,T()));
   const b=el("div","roles");
   if(!tok){
     const i=el("input");i.type=want==="host"?"password":"text";i.maxLength=60;
@@ -153,7 +180,7 @@ function game(){
   const tp=el("div","top");
   tp.append(back(),el("div","badge",{host:"Conduttore",player:"Concorrente",aud:"Pubblico"}[role]),
     el("div","badge",`Domanda ${qi+1}/${N}${q.p?" · "+q.p:""}`),el("div","badge","🟢 in linea"));
-  app.append(tp);
+  app.append(el("h1",0,T()),tp);
   const main=el("div","main"),left=el("div");
   left.append(el("div","q",q.q));
   const og=el("div","opts");
@@ -260,15 +287,19 @@ function parts(){
   return p;
 }
 function renderEdit(){
-  if(!edit||typeof edit!=="object")edit=cloneCfg(V&&V.cfg);
+  if(!edit||typeof edit!=="object"){
+    if(typeof edit!=="string")edit=cloneCfg(V&&V.cfg);
+  }
   app.textContent="";
   app.append(el("h1",0,"⚙️ Impostazioni partita"));
+
+  const msg=el("div","status");
 
   const topBar=el("div","pnl");topBar.style.textAlign="left";
   const topRow=el("div","row");topRow.style.justifyContent="space-between";
   const infoTxt=el("span",0,rawMode
     ?"Modalità JSON avanzata: modifica il codice direttamente."
-    :"Modifica domande, opzioni, risposta corretta e aiuti con i campi qui sotto.");
+    :"Modifica titolo, domande, opzioni, risposta corretta e aiuti con i campi qui sotto.");
   infoTxt.style.color="var(--mut)";infoTxt.style.fontSize=".9rem";
 
   const modeBtn=el("button","b n s",rawMode?"📋 Vista a campi":"{ } Vista JSON");
@@ -289,9 +320,46 @@ function renderEdit(){
   };
   topRow.append(infoTxt,modeBtn);
   topBar.append(topRow);
-  app.append(topBar);
 
-  const msg=el("div","status");
+  /* backup / bozza */
+  const bk=el("div","row");bk.style.marginTop="8px";
+  const exp=el("button","b n s","⬇ Scarica backup");
+  exp.onclick=()=>{
+    let data;
+    try{data=rawMode?JSON.parse(edit):cloneCfg(edit)}catch(e){msg.textContent="JSON non valido: "+e.message;return}
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+    a.download="domande-quiz.json";document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
+  const imp=el("button","b n s","⬆ Carica backup");
+  const fi=el("input");fi.type="file";fi.accept="application/json,.json";fi.style.display="none";
+  fi.onchange=()=>{
+    const f=fi.files&&fi.files[0];if(!f)return;
+    const rd=new FileReader();
+    rd.onload=()=>{
+      try{
+        const c=cloneCfg(JSON.parse(String(rd.result)));
+        edit=rawMode?JSON.stringify(c,null,2):c;saveDraft();renderEdit();
+      }catch(e){msg.textContent="File non valido: "+e.message}
+    };
+    rd.readAsText(f);
+  };
+  imp.onclick=()=>fi.click();
+  bk.append(exp,imp,fi);
+  const dr=lsGet(DRAFT);
+  if(dr){
+    const rs=el("button","b n s","↩ Ripristina bozza locale");
+    rs.onclick=()=>{
+      try{const c=cloneCfg(JSON.parse(dr));edit=rawMode?JSON.stringify(c,null,2):c;renderEdit()}
+      catch(e){msg.textContent="Bozza non leggibile: "+e.message}
+    };
+    bk.append(rs);
+  }
+  const note=el("div",0,"Ogni modifica viene conservata come bozza in questo browser; “Salva” la invia al server.");
+  note.style.cssText="color:var(--mut);font-size:.8rem;margin-top:6px";
+  topBar.append(bk,note);
+  app.append(topBar);
 
   if(rawMode){
     const ta=el("textarea");
@@ -300,7 +368,15 @@ function renderEdit(){
     app.append(ta);
   }else{
     const genBox=el("div","qcard");
-    genBox.append(el("b",0,"🎛️ Aiuti e opzioni generali"));
+    genBox.append(el("b",0,"🎛️ Titolo, aiuti e opzioni generali"));
+
+    const tLbl=el("label","lbl",el("span",0,"Titolo del gioco"));
+    const tIn=el("input");tIn.type="text";tIn.maxLength=80;tIn.value=edit.title||"";
+    tIn.placeholder=DEF_TITLE;
+    tIn.oninput=()=>{edit.title=tIn.value};
+    tLbl.append(tIn);
+    genBox.append(tLbl);
+
     const flagsRow=el("div","row");
     const addChk=(labelText,checked,onChange)=>{
       const lb=el("label","chk");
@@ -333,7 +409,7 @@ function renderEdit(){
         s:false,
         l:["A","B","C","D"]
       });
-      renderEdit();
+      saveDraft();renderEdit();
     };
     addQWrap.append(addQBtn);
     secRow.append(secWrap,addQWrap);
@@ -349,17 +425,17 @@ function renderEdit(){
       const up=el("button","b n s","↑");up.disabled=idx===0;
       up.onclick=()=>{
         [edit.qs[idx-1],edit.qs[idx]]=[edit.qs[idx],edit.qs[idx-1]];
-        renderEdit();
+        saveDraft();renderEdit();
       };
       const dn=el("button","b n s","↓");dn.disabled=idx===edit.qs.length-1;
       dn.onclick=()=>{
         [edit.qs[idx+1],edit.qs[idx]]=[edit.qs[idx],edit.qs[idx+1]];
-        renderEdit();
+        saveDraft();renderEdit();
       };
       const rm=el("button","b r s","Elimina");rm.disabled=edit.qs.length<=1;
       rm.onclick=()=>{
         edit.qs.splice(idx,1);
-        renderEdit();
+        saveDraft();renderEdit();
       };
       act.append(up,dn,rm);
       head.append(act);
@@ -423,13 +499,15 @@ function renderEdit(){
   sv.onclick=async()=>{
     let payload;
     if(rawMode){
-      try{payload=JSON.parse(edit)}
+      try{payload=cloneCfg(JSON.parse(edit))}
       catch(e){msg.textContent="JSON non valido: "+e.message;return}
     }else{
       payload=cloneCfg(edit);
     }
     const r=await api("h/config",{cfg:payload});
     if(r.error){msg.textContent=r.error;return}
+    lsDel(DRAFT);
+    if(payload.title)lsSet("last_title",payload.title);
     edit=null;rawMode=false;msg.textContent="";render();
   };
   ctl.append(sv,cn);
